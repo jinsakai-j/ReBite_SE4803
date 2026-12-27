@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:rebite_mobile/pages/home_pages.dart';
 import 'package:rebite_mobile/pages/tenant_dashboard_screen.dart';
+import 'package:get/get.dart';
 
 import 'theme/app_theme.dart';
 import 'routes/app_routes.dart';
@@ -19,7 +20,7 @@ class ReBiteApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return GetMaterialApp(
       title: 'ReBite',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
