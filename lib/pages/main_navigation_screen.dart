@@ -7,6 +7,7 @@ import 'package:rebite_mobile/pages/transaction/order_history_page.dart';
 import 'package:rebite_mobile/pages/transaction/tenant_verification_page.dart';
 import 'package:get/get.dart';
 import 'package:rebite_mobile/controllers/navigation_controller.dart';
+import 'package:rebite_mobile/controllers/profile_controller.dart';
 
 import 'profile_screen.dart';
 
@@ -26,12 +27,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   void initState() {
     super.initState();
     _navigationController = Get.put(NavigationController());
+    Get.put(ProfileController(isTenant: widget.isTenant));
   }
 
   @override
   void dispose() {
     Get.delete<NavigationController>();
     super.dispose();
+    Get.delete<ProfileController>();
   }
 
   @override
