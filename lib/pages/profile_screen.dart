@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:get/get.dart';
 import 'package:rebite_mobile/controllers/auth_controller.dart';
+
 import '../routes/app_routes.dart';
 import 'edit_profile_screen.dart';
 
@@ -160,6 +161,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
 
     if (confirmed == true && mounted) {
+      Get.find<AuthController>().logout();
+
       Navigator.pushNamedAndRemoveUntil(
         context,
         AppRoutes.login,
