@@ -10,11 +10,11 @@ import 'pages/welcome_screen.dart';
 import 'pages/splash_screen.dart';
 import 'pages/login_screen.dart';
 import 'pages/register_screen.dart';
-
+import 'controllers/auth_controller.dart';
 void main() {
+  Get.put(AuthController(), permanent: true);
   runApp(const ReBiteApp());
 }
-
 class ReBiteApp extends StatelessWidget {
   const ReBiteApp({super.key});
 
