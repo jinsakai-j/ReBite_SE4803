@@ -133,23 +133,25 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 8),
                 Obx(
-                  () => SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment<String>(
-                        value: 'Pembeli',
-                        label: Text('Pembeli'),
-                        icon: Icon(Icons.shopping_bag_outlined),
-                      ),
-                      ButtonSegment<String>(
-                        value: 'Penjual',
-                        label: Text('Penjual'),
-                        icon: Icon(Icons.storefront_outlined),
-                      ),
-                    ],
-                    selected: {_authController.selectedRole.value},
-                    onSelectionChanged: (roles) {
-                      _authController.setRole(roles.first);
-                    },
+                  () => SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment<String>(
+                          value: 'Pembeli',
+                          label: Text('Pembeli'),
+                        ),
+                        ButtonSegment<String>(
+                          value: 'Penjual',
+                          label: Text('Penjual'),
+                        ),
+                      ],
+                      selected: {_authController.selectedRole.value},
+                      onSelectionChanged: (roles) {
+                        _authController.setRole(roles.first);
+                      },
+                    ),
                   ),
                 ),
 
