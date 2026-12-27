@@ -5,6 +5,8 @@ import 'package:rebite_mobile/pages/tenant_dashboard_screen.dart';
 import 'package:rebite_mobile/pages/transaction/cart_page.dart';
 import 'package:rebite_mobile/pages/transaction/order_history_page.dart';
 import 'package:rebite_mobile/pages/transaction/tenant_verification_page.dart';
+import 'package:get/get.dart';
+import 'package:rebite_mobile/controllers/navigation_controller.dart';
 
 import 'profile_screen.dart';
 
@@ -18,7 +20,19 @@ class MainNavigationScreen extends StatefulWidget {
 }
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
-  int _selectedIndex = 0;
+  late final NavigationController _navigationController;
+
+  @override
+  void initState() {
+    super.initState();
+    _navigationController = Get.put(NavigationController());
+  }
+
+  @override
+  void dispose() {
+    Get.delete<NavigationController>();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +43,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             const TenantVerificationPage(tenantId: 'TNT001'),
             ProfileScreen(
               isTenant: true,
-              onOpenOrders: () => setState(() => _selectedIndex = 2),
+              onOpenOrders: () => _navigationController.changeTab(2),
             ),
           ]
         : <Widget>[
@@ -38,7 +52,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             const OrderHistoryPage(consumerId: 'CNS001'),
             ProfileScreen(
               isTenant: false,
-              onOpenOrders: () => setState(() => _selectedIndex = 2),
+              onOpenOrders: () => _navigationController.changeTab(2),
             ),
           ];
     final labels = widget.isTenant
@@ -60,20 +74,27 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF7),
-      body: IndexedStack(index: _selectedIndex, children: pages),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _selectedIndex,
-        selectedItemColor: const Color(0xFF176B45),
-        unselectedItemColor: const Color(0xFF718076),
-        type: BottomNavigationBarType.fixed,
-        onTap: (index) => setState(() => _selectedIndex = index),
-        items: [
-          for (var index = 0; index < labels.length; index++)
-            BottomNavigationBarItem(
-              icon: Icon(icons[index]),
-              label: labels[index],
-            ),
-        ],
+      body: Obx(
+        () => IndexedStack(
+          index: _navigationController.selectedIndex.value,
+          children: pages,
+        ),
+      ),
+      bottomNavigationBar: Obx(
+        () => BottomNavigationBar(
+          currentIndex: _navigationController.selectedIndex.value,
+          selectedItemColor: const Color(0xFF176B45),
+          unselectedItemColor: const Color(0xFF718076),
+          type: BottomNavigationBarType.fixed,
+          onTap: _navigationController.changeTab,
+          items: [
+            for (var index = 0; index < labels.length; index++)
+              BottomNavigationBarItem(
+                icon: Icon(icons[index]),
+                label: labels[index],
+              ),
+          ],
+        ),
       ),
     );
   }
