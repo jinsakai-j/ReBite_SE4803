@@ -6,6 +6,7 @@ class SalesHistoryModel {
   final int producedQuantity;
   final int manualSales;
   final int transactionSales;
+  final List<String> syncedOrderIds;
 
   SalesHistoryModel({
     required this.productId,
@@ -15,6 +16,7 @@ class SalesHistoryModel {
     required this.producedQuantity,
     required this.manualSales,
     required this.transactionSales,
+    this.syncedOrderIds = const [],
   }) : date = _localDate(date);
 
   // Jam yang berbeda pada hari yang sama tetap dihitung satu catatan.
@@ -27,6 +29,19 @@ class SalesHistoryModel {
 
   int get remainingStock => openingStock + producedQuantity - totalSales;
 
+  SalesHistoryModel withTransactions(int quantity, List<String> orderIds) {
+    return SalesHistoryModel(
+      productId: productId,
+      tenantId: tenantId,
+      date: date,
+      openingStock: openingStock,
+      producedQuantity: producedQuantity,
+      manualSales: manualSales,
+      transactionSales: quantity,
+      syncedOrderIds: orderIds,
+    );
+  }
+
   Map<String, dynamic> toJson() {
     return {
       'productId': productId,
@@ -36,6 +51,7 @@ class SalesHistoryModel {
       'producedQuantity': producedQuantity,
       'manualSales': manualSales,
       'transactionSales': transactionSales,
+      if (syncedOrderIds.isNotEmpty) 'syncedOrderIds': syncedOrderIds,
     };
   }
 
@@ -48,6 +64,7 @@ class SalesHistoryModel {
       producedQuantity: json['producedQuantity'],
       manualSales: json['manualSales'],
       transactionSales: json['transactionSales'],
+      syncedOrderIds: List<String>.from(json['syncedOrderIds'] ?? []),
     );
   }
 }

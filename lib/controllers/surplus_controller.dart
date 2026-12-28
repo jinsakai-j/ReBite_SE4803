@@ -7,7 +7,14 @@ import '../services/sales_history_service.dart';
 import '../services/surplus_prediction_service.dart';
 
 class SurplusController extends GetxController {
-  final _historyService = SalesHistoryService();
+  final SalesHistoryService _historyService;
+  SurplusController({SalesHistoryService? historyService})
+    : _historyService = historyService ?? SalesHistoryService();
+
+  final pendingSales = <PendingSale>[].obs;
+  final syncFailed = false.obs;
+  bool get hasIncompleteSales => syncFailed.value || pendingSales.isNotEmpty;
+  int _request = 0;
   final historyRecords = <SalesHistoryModel>[].obs;
   final salesHistory = <int>[].obs;
   final producedQuantity = 0.obs;
@@ -47,22 +54,42 @@ class SurplusController extends GetxController {
     recommendedProduction.value = result.recommendedProduction;
   }
 
-  Future<void> loadHistory(Product product, String tenantId) async {
+  Future<void> loadHistory(Product product, String tenantId) {
+    return _refresh(product, tenantId);
+  }
+
+  Future<void> _refresh(
+    Product product,
+    String tenantId, {
+    SalesHistoryModel? edit,
+  }) async {
+    final request = ++_request;
     final productId = CartSession.productIdFor(product);
     if (_productId != productId || _tenantId != tenantId) {
       _productId = productId;
       _tenantId = tenantId;
       _plannedProduction.value = 0;
+      pendingSales.clear();
+      syncFailed.value = false;
       _applyHistory([]);
     }
 
-    final records = await _historyService.getHistoryByProduct(
-      productId,
-      tenantId,
-    );
-    // Abaikan hasil jika pengguna sudah memilih produk atau tenant lain.
-    if (_productId != productId || _tenantId != tenantId) return;
-    _applyHistory(records);
+    try {
+      final result = await _historyService.syncHistory(
+        productId,
+        tenantId,
+        edit: edit,
+      );
+      if (request != _request) return;
+      syncFailed.value = false;
+      pendingSales.assignAll(result.pending);
+      _applyHistory(result.records);
+    } catch (error) {
+      if (request == _request && (edit == null || error is! ArgumentError)) {
+        syncFailed.value = true;
+      }
+      rethrow;
+    }
   }
 
   void _applyHistory(List<SalesHistoryModel> records) {
@@ -96,7 +123,6 @@ class SurplusController extends GetxController {
       manualSales: manualSales,
       transactionSales: transactionSales,
     );
-    await _historyService.saveHistory(item);
-    await loadHistory(product, tenantId);
+    await _refresh(product, tenantId, edit: item);
   }
 }

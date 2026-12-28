@@ -10,7 +10,7 @@ import 'transaction_service.dart';
 
 class CompletedSaleService {
   static const _key = 'completed_sales';
-  static Future<void> _queue = Future.value();
+  static Future<void>? _queue;
 
   final List<OrderModel> Function(String) _ordersForTenant;
 
@@ -20,9 +20,13 @@ class CompletedSaleService {
 
   Future<void> syncCompletedOrders(String tenantId) {
     // Semua instance memakai antrean yang sama karena menulis ke satu key.
-    final task = _queue.then((_) => _sync(tenantId));
-    // Kesalahan tetap diterima pemanggil tanpa menghentikan antrean berikutnya.
-    _queue = task.catchError((Object _) {});
+    final previous = _queue ?? Future<void>.value();
+    final task = previous.then((_) => _sync(tenantId));
+    final tail = task.then<void>((_) {}, onError: (Object _) {});
+    _queue = tail;
+    tail.then((_) {
+      if (_queue == tail) _queue = null;
+    });
     return task;
   }
 
