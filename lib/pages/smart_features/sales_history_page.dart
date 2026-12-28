@@ -20,7 +20,9 @@ Widget _indonesian(BuildContext context, Widget child) {
 }
 
 class SalesHistoryPage extends StatefulWidget {
-  const SalesHistoryPage({super.key});
+  const SalesHistoryPage({super.key, this.initialProduct});
+
+  final Product? initialProduct;
 
   @override
   State<SalesHistoryPage> createState() => _SalesHistoryPageState();
@@ -34,7 +36,9 @@ class _SalesHistoryPageState extends State<SalesHistoryPage> {
   @override
   void initState() {
     super.initState();
-    if (dummyProducts.isNotEmpty) _selectProduct(dummyProducts.first);
+    if (dummyProducts.isNotEmpty) {
+      _selectProduct(widget.initialProduct ?? dummyProducts.first);
+    }
   }
 
   void _selectProduct(Product selected) {
