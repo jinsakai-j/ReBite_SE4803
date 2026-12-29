@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rebite_mobile/data/cart_session.dart';
@@ -41,6 +43,63 @@ Future<void> calculate(WidgetTester tester, String value) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'Peringatan mengikuti produk dan prediksi dihitung ulang setelah dilengkapi',
+    (tester) async {
+      final cart = CartSession.itemFor(dummyProducts.first);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'completed_sales',
+        jsonEncode([
+          {
+            'productId': cart.productId,
+            'tenantId': cart.tenantId,
+            'orderId': 'baru',
+            'quantity': 10,
+            'completedAt': '2025-01-04T12:00:00',
+          },
+        ]),
+      );
+      await openPage(tester, [2, 2, 2]);
+      final notice = find.textContaining('Sebagian transaksi');
+      expect(notice, findsOneWidget);
+      await tapText(tester, dummyProducts.first.name);
+      await tester.tap(find.text(dummyProducts[1].name).last);
+      await tester.pumpAndSettle();
+      expect(notice, findsNothing);
+      expect(find.text('0 hari'), findsOneWidget);
+      await tapText(tester, dummyProducts[1].name);
+      await tester.tap(find.text(dummyProducts.first.name).last);
+      await tester.pumpAndSettle();
+      expect(notice, findsOneWidget);
+      await calculate(tester, '12');
+      expect(find.text('Potensi surplus: 10 porsi'), findsOneWidget);
+      await tapText(tester, 'Kelola Riwayat Penjualan');
+      await tapText(tester, 'Lengkapi Riwayat');
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), '0');
+      await tester.enterText(fields.at(1), '10');
+      await tester.enterText(fields.at(2), '0');
+      await tapText(tester, 'Simpan');
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(notice, findsNothing);
+      expect(find.text('4 hari'), findsOneWidget);
+      expect(find.text('Potensi surplus: 8 porsi'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Prediksi membedakan kegagalan sinkronisasi', (tester) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('completed_sales', 'rusak');
+    await openPage(tester, []);
+    expect(find.textContaining('Sinkronisasi gagal'), findsOneWidget);
+    expect(find.text('Kelola Riwayat Penjualan'), findsOneWidget);
+    await prefs.remove('completed_sales');
+    await tapText(tester, 'Coba Lagi');
+    expect(find.textContaining('Sinkronisasi gagal'), findsNothing);
+  });
 
   testWidgets('Katalog kosong', (tester) async {
     final products = dummyProducts.toList();

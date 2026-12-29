@@ -87,6 +87,14 @@ class SurplusController extends GetxController {
     } catch (error) {
       if (request == _request && (edit == null || error is! ArgumentError)) {
         syncFailed.value = true;
+        if (historyRecords.isEmpty && edit == null) {
+          // Halaman yang baru dibuka belum memiliki salinan riwayat.
+          final saved = await _historyService.getHistoryByProduct(
+            productId,
+            tenantId,
+          );
+          if (request == _request) _applyHistory(saved);
+        }
       }
       rethrow;
     }

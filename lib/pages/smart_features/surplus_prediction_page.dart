@@ -158,15 +158,7 @@ class _SurplusPredictionPageState extends State<SurplusPredictionPage> {
           },
         ),
         const SizedBox(height: 12),
-        if (busy)
-          const LinearProgressIndicator()
-        else if (snapshot.hasError)
-          TextButton(
-            onPressed: () => setState(_reload),
-            child: const Text('Gagal memuat riwayat. Coba lagi'),
-          )
-        else
-          Obx(_prediction),
+        if (busy) const LinearProgressIndicator() else Obx(_prediction),
       ],
     );
   }
@@ -180,6 +172,30 @@ class _SurplusPredictionPageState extends State<SurplusPredictionPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (controller.hasIncompleteSales)
+          Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            color: Colors.orange.shade50,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    controller.syncFailed.value
+                        ? 'Sinkronisasi gagal. Hasil prediksi mungkin belum mencakup transaksi terbaru.'
+                        : 'Sebagian transaksi belum masuk ke riwayat penjualan. Hasil prediksi mungkin belum mencakup seluruh penjualan.',
+                    style: TextStyle(color: Colors.orange.shade900),
+                  ),
+                  if (controller.syncFailed.value)
+                    TextButton(
+                      onPressed: () => setState(_reload),
+                      child: const Text('Coba Lagi'),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ElevatedButton(
           onPressed: ready ? _calculate : null,
           child: const Text('Hitung Prediksi'),

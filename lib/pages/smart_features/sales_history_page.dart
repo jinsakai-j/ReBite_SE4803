@@ -7,6 +7,7 @@ import '../../data/cart_session.dart';
 import '../../data/dummy_products.dart';
 import '../../models/product.dart';
 import '../../models/sales_history_model.dart';
+import '../../services/sales_history_service.dart';
 import '../../theme/app_colors.dart';
 
 // Bahasa kalender hanya berlaku pada halaman riwayat dan dialog tanggal.
@@ -49,7 +50,10 @@ class _SalesHistoryPageState extends State<SalesHistoryPage> {
     );
   }
 
-  Future<void> _openForm([SalesHistoryModel? record]) async {
+  Future<void> _openForm({
+    SalesHistoryModel? record,
+    DateTime? lockedDate,
+  }) async {
     final saved = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -59,6 +63,7 @@ class _SalesHistoryPageState extends State<SalesHistoryPage> {
             controller: controller,
             product: product,
             record: record,
+            lockedDate: lockedDate,
           ),
         ),
       ),
@@ -126,11 +131,6 @@ class _SalesHistoryPageState extends State<SalesHistoryPage> {
         const SizedBox(height: 12),
         if (busy)
           const LinearProgressIndicator()
-        else if (snapshot.hasError)
-          TextButton(
-            onPressed: () => setState(() => _selectProduct(product)),
-            child: const Text('Gagal memuat riwayat. Coba lagi'),
-          )
         else ...[
           ElevatedButton.icon(
             onPressed: () => _openForm(),
@@ -145,8 +145,10 @@ class _SalesHistoryPageState extends State<SalesHistoryPage> {
   }
 
   Widget _historyList() {
-    final records = controller.historyRecords;
-    if (records.isEmpty) {
+    final records = controller.historyRecords.toList();
+    final pending = controller.pendingSales.toList();
+    final failed = controller.syncFailed.value;
+    if (records.isEmpty && pending.isEmpty && !failed) {
       return const Center(
         child: Text(
           'Belum ada riwayat penjualan untuk produk ini.',
@@ -156,8 +158,89 @@ class _SalesHistoryPageState extends State<SalesHistoryPage> {
     }
     return ListView.builder(
       key: ValueKey(product.id),
-      itemCount: records.length,
-      itemBuilder: (context, index) => _card(context, records[index]),
+      itemCount: records.length + pending.length + (failed ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (failed) {
+          if (index == 0) {
+            return _notice(
+              'Sinkronisasi gagal',
+              'Riwayat penjualan mungkin belum mencakup transaksi terbaru.',
+              action: 'Coba Lagi',
+              onPressed: () => setState(() => _selectProduct(product)),
+            );
+          }
+          index--;
+        }
+        if (index < pending.length) {
+          return _pendingCard(context, pending[index], records);
+        }
+        return _card(context, records[index - pending.length]);
+      },
+    );
+  }
+
+  Widget _pendingCard(
+    BuildContext context,
+    PendingSale sale,
+    List<SalesHistoryModel> records,
+  ) {
+    final date = MaterialLocalizations.of(context).formatFullDate(sale.date);
+    switch (sale.reason) {
+      case HistoryIssue.missingHistory:
+        return _notice(
+          'Riwayat Perlu Dilengkapi',
+          'Terdapat ${sale.quantity} porsi penjualan dari transaksi selesai pada $date. '
+              'Lengkapi stok awal dan jumlah produksi untuk mencatat penjualan tersebut.',
+          action: 'Lengkapi Riwayat',
+          onPressed: () => _openForm(lockedDate: sale.date),
+        );
+      case HistoryIssue.insufficientStock:
+        final record = records.firstWhere((item) => item.date == sale.date);
+        final total = record.transactionSales + sale.quantity;
+        return _notice(
+          'Stok Belum Mencukupi',
+          'Penjualan dari transaksi pada $date mencapai $total porsi. '
+              'Stok awal dan produksi yang tercatat belum mencukupi total penjualan. '
+              'Masih ada ${sale.quantity} porsi yang belum tercatat.',
+          action: 'Perbaiki Riwayat',
+          onPressed: () => _openForm(record: record),
+        );
+      case HistoryIssue.reconciliation:
+        return _notice(
+          'Transaksi Lama Perlu Diperiksa',
+          'Data transaksi lama pada $date belum dapat dicocokkan dengan pesanan selesai.',
+        );
+    }
+  }
+
+  Widget _notice(
+    String title,
+    String message, {
+    String? action,
+    VoidCallback? onPressed,
+  }) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      color: Colors.orange.shade50,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                color: Colors.orange.shade900,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(message),
+            if (action != null)
+              TextButton(onPressed: onPressed, child: Text(action)),
+          ],
+        ),
+      ),
     );
   }
 
@@ -183,7 +266,7 @@ class _SalesHistoryPageState extends State<SalesHistoryPage> {
                 ),
                 IconButton(
                   tooltip: 'Edit riwayat',
-                  onPressed: () => _openForm(item),
+                  onPressed: () => _openForm(record: item),
                   icon: const Icon(
                     Icons.edit_outlined,
                     color: AppColors.primary,
@@ -228,11 +311,13 @@ class _HistoryForm extends StatefulWidget {
     required this.controller,
     required this.product,
     this.record,
+    this.lockedDate,
   });
 
   final SurplusController controller;
   final Product product;
   final SalesHistoryModel? record;
+  final DateTime? lockedDate;
 
   @override
   State<_HistoryForm> createState() => _HistoryFormState();
@@ -241,14 +326,24 @@ class _HistoryForm extends StatefulWidget {
 class _HistoryFormState extends State<_HistoryForm> {
   final formKey = GlobalKey<FormState>();
   late DateTime date =
-      widget.record?.date ?? DateUtils.dateOnly(DateTime.now());
+      widget.record?.date ??
+      widget.lockedDate ??
+      DateUtils.dateOnly(DateTime.now());
   int stock = 0;
   int production = 0;
   int manual = 0;
   bool saving = false;
   String? error;
 
-  int get transactions => widget.record?.transactionSales ?? 0;
+  int get transactions {
+    final saved = widget.record?.transactionSales ?? 0;
+    for (final sale in widget.controller.pendingSales) {
+      if (sale.date == date && sale.reason != HistoryIssue.reconciliation) {
+        return saved + sale.quantity;
+      }
+    }
+    return saved;
+  }
 
   Future<void> _pickDate() async {
     FocusScope.of(context).unfocus();
@@ -334,6 +429,7 @@ class _HistoryFormState extends State<_HistoryForm> {
   @override
   Widget build(BuildContext context) {
     final item = widget.record;
+    final canPickDate = item == null && widget.lockedDate == null;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: AppColors.background,
@@ -365,11 +461,11 @@ class _HistoryFormState extends State<_HistoryForm> {
                         MaterialLocalizations.of(context).formatFullDate(date),
                       ),
                       trailing: Icon(
-                        item == null
+                        canPickDate
                             ? Icons.calendar_month_outlined
                             : Icons.lock_outline,
                       ),
-                      onTap: item == null && !saving ? _pickDate : null,
+                      onTap: canPickDate && !saving ? _pickDate : null,
                     ),
                     _numberField(
                       'Stok awal',
@@ -386,7 +482,12 @@ class _HistoryFormState extends State<_HistoryForm> {
                       item?.manualSales,
                       (value) => manual = value,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Masukkan penjualan di luar aplikasi ReBite.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 12),
                     Text('Penjualan dari transaksi: $transactions porsi'),
                     if (error != null)
                       Padding(
