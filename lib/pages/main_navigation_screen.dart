@@ -34,12 +34,19 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   void dispose() {
-    Get.delete<NavigationController>();
-    super.dispose();
-    Get.delete<ProfileController>();
     if (Get.isRegistered<NotificationController>()) {
       Get.delete<NotificationController>();
     }
+
+    if (Get.isRegistered<ProfileController>()) {
+      Get.delete<ProfileController>();
+    }
+
+    if (Get.isRegistered<NavigationController>()) {
+      Get.delete<NavigationController>();
+    }
+
+    super.dispose();
   }
 
   @override
@@ -80,30 +87,40 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             Icons.person_outline,
           ];
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF7FAF7),
-      body: Obx(
-        () => IndexedStack(
-          index: _navigationController.selectedIndex.value,
-          children: pages,
+    return Obx(() {
+      final isFirstTab = _navigationController.selectedIndex.value == 0;
+
+      return PopScope(
+        canPop: isFirstTab,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+
+          if (!isFirstTab) {
+            _navigationController.changeTab(0);
+          }
+        },
+        child: Scaffold(
+          backgroundColor: const Color(0xFFF7FAF7),
+          body: IndexedStack(
+            index: _navigationController.selectedIndex.value,
+            children: pages,
+          ),
+          bottomNavigationBar: BottomNavigationBar(
+            currentIndex: _navigationController.selectedIndex.value,
+            selectedItemColor: const Color(0xFF176B45),
+            unselectedItemColor: const Color(0xFF718076),
+            type: BottomNavigationBarType.fixed,
+            onTap: _navigationController.changeTab,
+            items: [
+              for (var index = 0; index < labels.length; index++)
+                BottomNavigationBarItem(
+                  icon: Icon(icons[index]),
+                  label: labels[index],
+                ),
+            ],
+          ),
         ),
-      ),
-      bottomNavigationBar: Obx(
-        () => BottomNavigationBar(
-          currentIndex: _navigationController.selectedIndex.value,
-          selectedItemColor: const Color(0xFF176B45),
-          unselectedItemColor: const Color(0xFF718076),
-          type: BottomNavigationBarType.fixed,
-          onTap: _navigationController.changeTab,
-          items: [
-            for (var index = 0; index < labels.length; index++)
-              BottomNavigationBarItem(
-                icon: Icon(icons[index]),
-                label: labels[index],
-              ),
-          ],
-        ),
-      ),
-    );
+      );
+    });
   }
 }
