@@ -4,10 +4,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:get/get.dart';
 import 'package:rebite_mobile/controllers/auth_controller.dart';
 import 'package:rebite_mobile/controllers/profile_controller.dart';
-import 'package:rebite_mobile/controllers/notification_controller.dart';
 
-import 'notification_screen.dart';
 import '../routes/app_routes.dart';
+import '../widgets/notification_bell.dart';
 import 'edit_profile_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -189,32 +188,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         title: const Text('Profil'),
         centerTitle: true,
         backgroundColor: const Color(0xFFF7FAF7),
-        actions: [
-          Obx(() {
-            final controller = Get.find<NotificationController>();
-            final role = widget.isTenant ? 'Penjual' : 'Pembeli';
-            final unread = controller.unreadCount(role);
-
-            return IconButton(
-              tooltip: 'Notifikasi',
-              icon: unread > 0
-                  ? Badge.count(
-                      count: unread,
-                      child: const Icon(Icons.notifications_outlined),
-                    )
-                  : const Icon(Icons.notifications_outlined),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) =>
-                        NotificationScreen(isTenant: widget.isTenant),
-                  ),
-                );
-              },
-            );
-          }),
-        ],
+        actions: [NotificationBell(isTenant: widget.isTenant)],
       ),
       body: Obx(() {
         final photo = _profileController.photoBytes.value;
