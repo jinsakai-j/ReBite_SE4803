@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:rebite_mobile/pages/home_pages.dart';
 import 'package:rebite_mobile/pages/tenant_dashboard_screen.dart';
@@ -10,6 +9,8 @@ import 'pages/splash_screen.dart';
 import 'pages/login_screen.dart';
 import 'pages/register_screen.dart';
 
+import 'package:get/get.dart';
+
 void main() {
   runApp(const ReBiteApp());
 }
@@ -19,7 +20,7 @@ class ReBiteApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return GetMaterialApp(
       title: 'ReBite',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
