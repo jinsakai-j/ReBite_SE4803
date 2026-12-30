@@ -6,8 +6,10 @@ import 'package:rebite_mobile/data/dummy_products.dart';
 import 'package:rebite_mobile/models/cart_item_model.dart';
 import 'package:rebite_mobile/models/order_model.dart';
 import 'package:rebite_mobile/models/product.dart';
+import 'package:rebite_mobile/pages/smart_features/food_rescue_impact_page.dart';
 import 'package:rebite_mobile/pages/smart_features/surplus_prediction_page.dart';
 import 'package:rebite_mobile/services/completed_sale_service.dart';
+import 'package:rebite_mobile/services/food_rescue_impact_service.dart';
 import 'package:rebite_mobile/services/sales_history_service.dart';
 import 'package:rebite_mobile/services/transaction_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -55,7 +57,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets(
-    'Cash sampai QR memperbarui riwayat dan prediksi tiga hari di layar',
+    'Cash sampai QR menyelaraskan Impact, riwayat dan prediksi tiga hari',
     (tester) async {
       final product = dummyProducts.first;
       final item = CartSession.itemFor(product)..quantity = 4;
@@ -76,6 +78,10 @@ void main() {
       controller.setPlannedProduction(20);
 
       Future<void> checkBeforePickup() async {
+        await controller.loadImpact(item.tenantId);
+        expect(controller.impactSyncFailed.value, isFalse);
+        expect(controller.totalRescuedPortions.value, 0);
+        expect(controller.completedOrders.value, 0);
         await controller.loadHistory(product, item.tenantId);
         expect(controller.historyRecords.first.transactionSales, 0);
         expect(controller.currentStock.value, 17);
@@ -86,6 +92,7 @@ void main() {
         expect(controller.hasIncompleteSales, isFalse);
       }
 
+      await checkBeforePickup();
       final order = orderCash([item]);
       expect(order.status, OrderStatus.waitingConfirmation);
       await checkBeforePickup();
@@ -100,6 +107,9 @@ void main() {
       expect(find.text('Potensi surplus: 10 porsi'), findsOneWidget);
 
       pickup(order, qr);
+      await controller.loadImpact(item.tenantId);
+      expect(controller.totalRescuedPortions.value, 4);
+      expect(controller.completedOrders.value, 1);
       expect(
         () => transactions.verifyPickupQr(qrData: qr, tenantId: item.tenantId),
         throwsStateError,
@@ -129,10 +139,18 @@ void main() {
       expect(find.text('Potensi surplus: 8 porsi'), findsOneWidget);
 
       void checkAfterPickup(SurplusController current) {
+        expect(current.impactSyncFailed.value, isFalse);
+        expect(current.totalRescuedPortions.value, 4);
+        expect(current.completedOrders.value, 1);
+        expect(current.portionsByProduct, {item.productId: 4});
+        final sale = current.impactHistory.single;
+        expect(sale.orderId, order.orderId);
+        expect(sale.quantity, 4);
+        expect(sale.completedAt, order.completedAt);
         final row = current.historyRecords.first;
         expect(row.date, today);
         expect(row.manualSales, 8);
-        expect(row.transactionSales, 4);
+        expect(row.transactionSales, sale.quantity);
         expect(row.syncedOrderIds, [order.orderId]);
         expect(row.totalSales, 12);
         expect(row.remainingStock, 13);
@@ -146,9 +164,32 @@ void main() {
       }
 
       for (int i = 0; i < 2; i++) {
+        await controller.loadImpact(item.tenantId);
         await controller.loadHistory(product, item.tenantId);
         checkAfterPickup(controller);
       }
+
+      await tester.pumpWidget(const MaterialApp(home: FoodRescueImpactPage()));
+      await tester.pumpAndSettle();
+      void checkImpactPage() {
+        expect(
+          find.text('${controller.totalRescuedPortions.value} Porsi'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('${controller.completedOrders.value} Pesanan Selesai'),
+          findsOneWidget,
+        );
+        expect(find.text(product.name), findsNWidgets(2));
+        expect(find.text('4 porsi'), findsNWidgets(2));
+        expect(find.text(order.orderId), findsOneWidget);
+      }
+
+      checkImpactPage();
+      await tester.drag(find.byType(ListView), const Offset(0, 400));
+      await tester.pumpAndSettle();
+      checkImpactPage();
+
       // Simulasikan pembukaan ulang tanpa pesanan di memori.
       final prefs = await SharedPreferences.getInstance();
       SharedPreferences.setMockInitialValues({
@@ -158,10 +199,38 @@ void main() {
       expect((await offline.getCompletedSales()).single.orderId, order.orderId);
       final reopened = SurplusController(
         historyService: SalesHistoryService(completedSales: offline),
+        impactService: FoodRescueImpactService(completedSales: offline),
       );
+      await reopened.loadImpact(item.tenantId);
       await reopened.loadHistory(product, item.tenantId);
       reopened.setPlannedProduction(20);
       checkAfterPickup(reopened);
+
+      Future<void> editToday(int manual, int production) async {
+        await reopened.saveHistory(
+          product: product,
+          tenantId: item.tenantId,
+          date: today,
+          openingStock: 5,
+          producedQuantity: production,
+          manualSales: manual,
+          transactionSales: 4,
+        );
+        await reopened.loadImpact(item.tenantId);
+        expect(reopened.historyRecords.first.transactionSales, 4);
+        expect(reopened.totalRescuedPortions.value, 4);
+        expect(reopened.completedOrders.value, 1);
+        expect(reopened.impactHistory.single.orderId, order.orderId);
+      }
+
+      await editToday(11, 20);
+      expect(reopened.totalSales.value, 37);
+      expect(reopened.estimatedDemand.value, 13);
+      expect(reopened.potentialSurplus.value, 7);
+      expect(reopened.currentStock.value, 10);
+      await editToday(11, 25);
+      expect(reopened.currentStock.value, 15);
+      expect(reopened.potentialSurplus.value, 7);
     },
   );
 
@@ -179,6 +248,9 @@ void main() {
       );
       expect(order.status, OrderStatus.cancelled);
       final controller = SurplusController();
+      await controller.loadImpact(item.tenantId);
+      expect(controller.totalRescuedPortions.value, 0);
+      expect(controller.completedOrders.value, 0);
       await controller.loadHistory(product, item.tenantId);
       expect(controller.historyRecords, isEmpty);
       expect(controller.hasIncompleteSales, isFalse);
@@ -186,6 +258,9 @@ void main() {
       pickup(next, confirm(next));
       await controller.loadHistory(product, item.tenantId);
       expect(controller.pendingSales.single.quantity, item.quantity);
+      await controller.loadImpact(item.tenantId);
+      expect(controller.totalRescuedPortions.value, item.quantity);
+      expect(controller.impactHistory.single.orderId, next.orderId);
       expect(
         (await CompletedSaleService().getCompletedSales()).single.orderId,
         next.orderId,
@@ -241,7 +316,25 @@ void main() {
       reason: HistoryIssue.missingHistory,
     ));
     expect(other.pendingSales.single.quantity, 1);
+    // Impact sudah berlaku meski produksi belum dicatat atau stok kurang.
+    await a.loadImpact('A');
+    expect(a.completedOrders.value, 1);
+    expect(a.totalRescuedPortions.value, 5);
+    expect(a.portionsByProduct, {
+      CartSession.productIdFor(juice): 3,
+      CartSession.productIdFor(rice): 2,
+    });
+    expect(a.impactHistory.map((sale) => sale.orderId), [
+      first.orderId,
+      first.orderId,
+    ]);
+    await other.loadImpact('B');
+    expect(other.totalRescuedPortions.value, 1);
+    expect(other.impactHistory.single.orderId, second.orderId);
     await Future.wait([save(a, juice, 4), save(b, rice, 5)]);
+    await a.loadImpact('A');
+    expect(a.totalRescuedPortions.value, 5);
+    expect(a.completedOrders.value, 1);
     expect(a.hasIncompleteSales, isFalse);
     expect(b.hasIncompleteSales, isFalse);
     expect(a.historyRecords.single.transactionSales, 3);
@@ -249,6 +342,9 @@ void main() {
     expect(b.historyRecords.single.transactionSales, 2);
     expect(b.currentStock.value, 2);
     await a.loadHistory(juice, 'B');
+    await a.loadImpact('B');
+    expect(a.portionsByProduct, {CartSession.productIdFor(juice): 1});
+    expect(a.impactHistory.single.orderId, second.orderId);
     expect(a.historyRecords, isEmpty);
     expect(a.totalSales.value, 0);
     expect(a.pendingSales.single.quantity, 1);
