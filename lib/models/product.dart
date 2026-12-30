@@ -20,4 +20,18 @@ class Product {
     required this.description,
     required this.tenantName,
   });
+
+  factory Product.fromJson(Map<String, dynamic> json) {
+    return Product(
+      id: int.tryParse(json['id'].toString()) ?? 0,
+      name: json['name']?.toString() ?? '',
+      image: json['image']?.toString() ?? '',
+      originalPrice: int.tryParse(json['originalPrice'].toString()) ?? 0,
+      discountPrice: int.tryParse(json['discountPrice'].toString()) ?? 0,
+      stock: int.tryParse(json['stock'].toString()) ?? 0,
+      category: json['category']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      tenantName: json['tenantName']?.toString() ?? '',
+    );
+  }
 }

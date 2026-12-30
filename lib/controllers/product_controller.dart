@@ -2,8 +2,11 @@ import 'package:get/get.dart';
 
 import '../data/dummy_products.dart';
 import '../models/product.dart';
+import '../services/product_service.dart';
 
 class ProductController extends GetxController {
+  final ProductService _productService = ProductService();
+
   final RxList<Product> products = <Product>[].obs;
 
   final RxString searchQuery = ''.obs;
@@ -15,20 +18,31 @@ class ProductController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    loadDummyProducts();
+    loadProducts();
   }
 
-  void loadDummyProducts() {
+  Future<void> loadProducts() async {
     isLoading.value = true;
     errorMessage.value = '';
 
     try {
-      products.assignAll(dummyProducts);
+      final result = await _productService.getProducts();
+
+      products.assignAll(result);
     } catch (e) {
-      errorMessage.value = 'Gagal memuat produk.';
+      // Backend belum tersedia, gunakan dummy data.
+      products.assignAll(dummyProducts);
+
+      errorMessage.value =
+          'Menggunakan data contoh karena server belum tersedia.';
     } finally {
       isLoading.value = false;
     }
+  }
+
+  void loadDummyProducts() {
+    products.assignAll(dummyProducts);
+    errorMessage.value = '';
   }
 
   void updateSearch(String value) {
@@ -58,7 +72,7 @@ class ProductController extends GetxController {
     }).toList();
   }
 
-  void refreshProducts() {
-    loadDummyProducts();
+  Future<void> refreshProducts() async {
+    await loadProducts();
   }
 }
