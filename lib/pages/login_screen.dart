@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:get/get.dart';
+import 'package:rebite_mobile/controllers/auth_controller.dart';
 
 import 'main_navigation_screen.dart';
 
@@ -13,7 +15,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  String _selectedRole = 'Pembeli';
+  final AuthController _authController = Get.find<AuthController>();
   bool _isPasswordVisible = false;
   bool _rememberMe = false;
 
@@ -25,16 +27,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _login() {
-    final email = _emailController.text.trim().toLowerCase();
-    final password = _passwordController.text;
-    final isBuyer = _selectedRole == 'Pembeli' &&
-        email == 'pembeli@rebite.com' &&
-        password == 'user12345';
-    final isTenant = _selectedRole == 'Penjual' &&
-        email == 'tenant@rebite.com' &&
-        password == 'tenant12345';
+    final success = _authController.login(
+      email: _emailController.text,
+      password: _passwordController.text,
+    );
 
-    if (!isBuyer && !isTenant) {
+    if (!success) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Email, password, atau role tidak sesuai.'),
@@ -46,7 +44,8 @@ class _LoginScreenState extends State<LoginScreen> {
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => MainNavigationScreen(isTenant: isTenant),
+        builder: (_) =>
+            MainNavigationScreen(isTenant: _authController.isTenant),
       ),
       (route) => false,
     );
@@ -133,23 +132,27 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment<String>(
-                      value: 'Pembeli',
-                      label: Text('Pembeli'),
-                      icon: Icon(Icons.shopping_bag_outlined),
+                Obx(
+                  () => SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment<String>(
+                          value: 'Pembeli',
+                          label: Text('Pembeli'),
+                        ),
+                        ButtonSegment<String>(
+                          value: 'Penjual',
+                          label: Text('Penjual'),
+                        ),
+                      ],
+                      selected: {_authController.selectedRole.value},
+                      onSelectionChanged: (roles) {
+                        _authController.setRole(roles.first);
+                      },
                     ),
-                    ButtonSegment<String>(
-                      value: 'Penjual',
-                      label: Text('Penjual'),
-                      icon: Icon(Icons.storefront_outlined),
-                    ),
-                  ],
-                  selected: {_selectedRole},
-                  onSelectionChanged: (roles) {
-                    setState(() => _selectedRole = roles.first);
-                  },
+                  ),
                 ),
 
                 const SizedBox(height: 24),
