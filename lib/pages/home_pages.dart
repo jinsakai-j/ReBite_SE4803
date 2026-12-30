@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
-import '../data/dummy_products.dart';
+import '../controllers/product_controller.dart';
 import '../widgets/widgets.dart';
 import 'product_detail_page.dart';
 
@@ -12,25 +13,12 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  String searchQuery = '';
-  String selectedCategory = 'Semua';
+  final ProductController controller = Get.put(ProductController());
 
   @override
   Widget build(BuildContext context) {
-    final filteredProducts = dummyProducts.where((product) {
-      final matchesSearch = product.name.toLowerCase().contains(
-        searchQuery.toLowerCase(),
-      );
-
-      final matchesCategory =
-          selectedCategory == 'Semua' || product.category == selectedCategory;
-
-      return matchesSearch && matchesCategory;
-    }).toList();
-
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF7),
-
       appBar: AppBar(
         backgroundColor: const Color(0xFFF7FAF7),
         elevation: 0,
@@ -53,7 +41,6 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -67,9 +54,7 @@ class _HomePageState extends State<HomePage> {
                 color: Color(0xFF242B26),
               ),
             ),
-
             const SizedBox(height: 8),
-
             const Row(
               children: [
                 Icon(Icons.location_on, color: Color(0xFF176B45), size: 18),
@@ -80,9 +65,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
             ),
-
             const SizedBox(height: 22),
-
             const Text(
               'Temukan makanan surplus dengan harga hemat!',
               style: TextStyle(
@@ -91,19 +74,11 @@ class _HomePageState extends State<HomePage> {
                 color: Color(0xFF242B26),
               ),
             ),
-
             const SizedBox(height: 12),
 
-            FoodSearchBar(
-              onChanged: (value) {
-                setState(() {
-                  searchQuery = value;
-                });
-              },
-            ),
+            FoodSearchBar(onChanged: controller.updateSearch),
 
             const SizedBox(height: 24),
-
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -116,12 +91,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () {
-                    setState(() {
-                      selectedCategory = 'Semua';
-                      searchQuery = '';
-                    });
-                  },
+                  onPressed: controller.resetFilter,
                   child: const Text(
                     'Reset',
                     style: TextStyle(color: Color(0xFF176B45)),
@@ -130,17 +100,14 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
 
-            CategoryFilter(
-              selectedCategory: selectedCategory,
-              onSelected: (category) {
-                setState(() {
-                  selectedCategory = category;
-                });
-              },
+            Obx(
+              () => CategoryFilter(
+                selectedCategory: controller.selectedCategory.value,
+                onSelected: controller.updateCategory,
+              ),
             ),
 
             const SizedBox(height: 24),
-
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -152,11 +119,13 @@ class _HomePageState extends State<HomePage> {
                     color: Color(0xFF242B26),
                   ),
                 ),
-                Text(
-                  '${filteredProducts.length} produk',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF647067),
+                Obx(
+                  () => Text(
+                    '${controller.filteredProducts.length} produk',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF647067),
+                    ),
                   ),
                 ),
               ],
@@ -164,28 +133,40 @@ class _HomePageState extends State<HomePage> {
 
             const SizedBox(height: 14),
 
-            if (filteredProducts.isEmpty)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(30),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.search_off,
-                        size: 45,
-                        color: Color(0xFF647067),
-                      ),
-                      SizedBox(height: 10),
-                      Text(
-                        'Produk tidak ditemukan.',
-                        style: TextStyle(color: Color(0xFF647067)),
-                      ),
-                    ],
+            Obx(() {
+              final filteredProducts = controller.filteredProducts;
+
+              if (controller.isLoading.value) {
+                return const Center(child: CircularProgressIndicator());
+              }
+
+              if (controller.errorMessage.value.isNotEmpty) {
+                return Center(child: Text(controller.errorMessage.value));
+              }
+
+              if (filteredProducts.isEmpty) {
+                return const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(30),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.search_off,
+                          size: 45,
+                          color: Color(0xFF647067),
+                        ),
+                        SizedBox(height: 10),
+                        Text(
+                          'Produk tidak ditemukan.',
+                          style: TextStyle(color: Color(0xFF647067)),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              )
-            else
-              GridView.builder(
+                );
+              }
+
+              return GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: filteredProducts.length,
@@ -211,7 +192,8 @@ class _HomePageState extends State<HomePage> {
                     },
                   );
                 },
-              ),
+              );
+            }),
           ],
         ),
       ),
