@@ -1,15 +1,57 @@
 import 'package:get/get.dart';
 
 import '../data/cart_session.dart';
+import '../models/completed_sale_model.dart';
 import '../models/product.dart';
 import '../models/sales_history_model.dart';
+import '../services/food_rescue_impact_service.dart';
 import '../services/sales_history_service.dart';
 import '../services/surplus_prediction_service.dart';
 
 class SurplusController extends GetxController {
   final SalesHistoryService _historyService;
-  SurplusController({SalesHistoryService? historyService})
-    : _historyService = historyService ?? SalesHistoryService();
+  final FoodRescueImpactService _impactService;
+  SurplusController({
+    SalesHistoryService? historyService,
+    FoodRescueImpactService? impactService,
+  }) : _historyService = historyService ?? SalesHistoryService(),
+       _impactService = impactService ?? FoodRescueImpactService();
+
+  final totalRescuedPortions = 0.obs;
+  final completedOrders = 0.obs;
+  final impactHistory = <CompletedSaleModel>[].obs;
+  final portionsByProduct = <String, int>{}.obs;
+  final isImpactLoading = false.obs;
+  final impactSyncFailed = false.obs;
+  String? _impactTenantId;
+  int _impactRequest = 0;
+
+  Future<void> loadImpact(String tenantId) async {
+    final request = ++_impactRequest;
+    isImpactLoading.value = true;
+    if (_impactTenantId != tenantId) {
+      _impactTenantId = tenantId;
+      totalRescuedPortions.value = 0;
+      completedOrders.value = 0;
+      impactHistory.clear();
+      portionsByProduct.clear();
+      impactSyncFailed.value = false;
+    }
+
+    try {
+      final result = await _impactService.loadImpact(tenantId);
+      if (request != _impactRequest) return;
+      totalRescuedPortions.value = result.totalRescuedPortions;
+      completedOrders.value = result.completedOrders;
+      impactHistory.assignAll(result.history);
+      portionsByProduct.assignAll(result.portionsByProduct);
+      impactSyncFailed.value = result.syncFailed;
+    } catch (_) {
+      if (request == _impactRequest) impactSyncFailed.value = true;
+    } finally {
+      if (request == _impactRequest) isImpactLoading.value = false;
+    }
+  }
 
   final pendingSales = <PendingSale>[].obs;
   final syncFailed = false.obs;
