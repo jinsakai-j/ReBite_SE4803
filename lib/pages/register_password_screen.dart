@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:rebite_mobile/controllers/auth_controller.dart';
 
 import 'register_success_screen.dart';
 
@@ -18,8 +20,10 @@ class RegisterPasswordScreen extends StatefulWidget {
 }
 
 class _RegisterPasswordScreenState extends State<RegisterPasswordScreen> {
+  final AuthController _authController = Get.find<AuthController>();
   String password = '';
   String confirmPassword = '';
+  String selectedRole = 'Pembeli';
 
   bool hasMinimumLength = false;
   bool hasLetterAndNumber = false;
@@ -57,6 +61,33 @@ class _RegisterPasswordScreenState extends State<RegisterPasswordScreen> {
       confirmPassword = value;
       passwordMatch = password == confirmPassword && confirmPassword.isNotEmpty;
     });
+  }
+
+  Future<void> _submit() async {
+    final role = selectedRole == 'Penjual' ? 'penjual' : 'pembeli';
+    final success = await _authController.register(
+      name: widget.fullName,
+      email: widget.email,
+      password: password,
+      passwordConfirmation: confirmPassword,
+      role: role,
+    );
+
+    if (!mounted) return;
+
+    if (!success) {
+      final message = _authController.errorMessage.value.isNotEmpty
+          ? _authController.errorMessage.value
+          : 'Registrasi gagal. Silakan coba lagi.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const RegisterSuccessScreen()),
+    );
   }
 
   @override
@@ -104,6 +135,41 @@ class _RegisterPasswordScreenState extends State<RegisterPasswordScreen> {
                 ),
 
                 const SizedBox(height: 30),
+
+                Text(
+                  'Daftar sebagai',
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment<String>(
+                        value: 'Pembeli',
+                        label: Text('Pembeli'),
+                      ),
+                      ButtonSegment<String>(
+                        value: 'Penjual',
+                        label: Text('Penjual'),
+                      ),
+                    ],
+                    selected: {selectedRole},
+                    onSelectionChanged: (roles) {
+                      setState(() {
+                        selectedRole = roles.first;
+                      });
+                    },
+                  ),
+                ),
+
+                const SizedBox(height: 20),
 
                 Text(
                   'Password',
@@ -176,24 +242,28 @@ class _RegisterPasswordScreenState extends State<RegisterPasswordScreen> {
 
                 const SizedBox(height: 30),
 
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: isPasswordValid
-                        ? () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    const RegisterSuccessScreen(),
+                Obx(() {
+                  final isLoading = _authController.isLoading.value;
+                  return SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: ElevatedButton(
+                      onPressed: (isPasswordValid && !isLoading)
+                          ? _submit
+                          : null,
+                      child: isLoading
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
                               ),
-                            );
-                          }
-                        : null,
-                    child: const Text('Sign Up'),
-                  ),
-                ),
+                            )
+                          : const Text('Sign Up'),
+                    ),
+                  );
+                }),
               ],
             ),
           ),
