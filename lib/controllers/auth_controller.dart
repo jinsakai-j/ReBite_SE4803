@@ -3,6 +3,8 @@ import 'package:get/get.dart';
 import '../services/auth_api_service.dart';
 import '../services/token_storage.dart';
 
+enum LogoutStatus { success, localOnly, alreadyInProgress }
+
 class AuthController extends GetxController {
   AuthController({AuthApiService? apiService, TokenStorage? tokenStorage})
     : _apiService = apiService ?? AuthApiService(),
@@ -15,6 +17,7 @@ class AuthController extends GetxController {
   final isLoggedIn = false.obs;
   final currentEmail = ''.obs;
   final isLoading = false.obs;
+  final isLoggingOut = false.obs;
   final errorMessage = ''.obs;
 
   bool get isTenant => selectedRole.value == 'Penjual';
@@ -78,7 +81,35 @@ class AuthController extends GetxController {
     }
   }
 
-  Future<void> logout() async {
+  Future<LogoutStatus> logout() async {
+    if (isLoggingOut.value) return LogoutStatus.alreadyInProgress;
+    isLoggingOut.value = true;
+    errorMessage.value = '';
+    try {
+      final token = await _tokenStorage.readToken();
+      if (token != null && token.isNotEmpty) {
+        try {
+          await _apiService.logout(token: token);
+        } on AuthApiException catch (e) {
+          if (e.isUnauthorized) {
+            await clearLocalSession();
+            return LogoutStatus.success;
+          }
+          await clearLocalSession();
+          return LogoutStatus.localOnly;
+        } catch (_) {
+          await clearLocalSession();
+          return LogoutStatus.localOnly;
+        }
+      }
+      await clearLocalSession();
+      return LogoutStatus.success;
+    } finally {
+      isLoggingOut.value = false;
+    }
+  }
+
+  Future<void> clearLocalSession() async {
     await _tokenStorage.clearToken();
     currentEmail.value = '';
     isLoggedIn.value = false;

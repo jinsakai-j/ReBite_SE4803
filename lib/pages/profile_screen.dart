@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:get/get.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:rebite_mobile/controllers/auth_controller.dart';
 import 'package:rebite_mobile/controllers/profile_controller.dart';
 
@@ -25,7 +25,32 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final ProfileController _profileController = Get.find<ProfileController>();
+  final AuthController _authController = Get.find<AuthController>();
   final ImagePicker _imagePicker = ImagePicker();
+  Worker? _sessionWorker;
+
+  @override
+  void initState() {
+    super.initState();
+    _sessionWorker = ever<bool>(_profileController.isLoading, (loading) {
+      if (!loading && mounted && !_authController.isLoggedIn.value) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          Navigator.pushNamedAndRemoveUntil(
+            context,
+            AppRoutes.login,
+            (route) => false,
+          );
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _sessionWorker?.dispose();
+    super.dispose();
+  }
 
   Future<void> _editProfile() async {
     final updated = await Navigator.push<ProfileDetails>(
@@ -41,11 +66,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (updated == null || !mounted) return;
 
-    _profileController.updateDetails(
+    final success = await _profileController.saveProfile(
       name: updated.name,
       email: updated.email,
       phone: updated.phone,
     );
+
+    if (!mounted) return;
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profil berhasil diperbarui.')),
+      );
+      return;
+    }
+
+    _handleActionFailure();
   }
 
   Future<void> _changePhoto() async {
@@ -127,14 +163,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     );
-    controller.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      controller.dispose();
+    });
 
     if (updatedAddress == null || !mounted) return;
 
-    _profileController.updateAddress(updatedAddress);
+    final success = await _profileController.saveAddress(updatedAddress);
+    if (!mounted) return;
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Alamat berhasil diperbarui.')),
+      );
+      return;
+    }
+
+    _handleActionFailure();
   }
 
   Future<void> _logout() async {
+    if (_authController.isLoggingOut.value) return;
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -153,15 +203,56 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
 
-    if (confirmed == true && mounted) {
-      Get.find<AuthController>().logout();
+    if (confirmed != true || !mounted) return;
 
+    final status = await _authController.logout();
+    if (!mounted) return;
+
+    if (status == LogoutStatus.localOnly) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Logout Lokal'),
+          content: const Text(
+            'Koneksi ke server gagal, sehingga sesi server belum bisa dipastikan dicabut. '
+            'Sesi di perangkat ini sudah dihapus. Silakan login kembali saat koneksi tersedia.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+    }
+
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      AppRoutes.login,
+      (route) => false,
+    );
+  }
+
+  void _handleActionFailure() {
+    if (!_authController.isLoggedIn.value) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sesi berakhir. Silakan login kembali.')),
+      );
       Navigator.pushNamedAndRemoveUntil(
         context,
         AppRoutes.login,
         (route) => false,
       );
+      return;
     }
+
+    final message = _profileController.errorMessage.value.isNotEmpty
+        ? _profileController.errorMessage.value
+        : 'Terjadi kesalahan. Silakan coba lagi.';
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _showInfo(String title, String message) {
@@ -192,10 +283,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       body: Obx(() {
         final photo = _profileController.photoBytes.value;
+        final isLoading = _profileController.isLoading.value;
+        final isSaving = _profileController.isSaving.value;
 
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            if (isLoading || isSaving) const LinearProgressIndicator(),
+            if (isLoading || isSaving) const SizedBox(height: 12),
             CircleAvatar(
               radius: 42,
               backgroundColor: const Color(0xFFE6F2E9),
@@ -238,22 +333,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: ListTile(
                 leading: const Icon(Icons.phone_outlined),
                 title: const Text('Nomor Telepon'),
-                subtitle: Text(_profileController.phone.value),
+                subtitle: Text(
+                  _profileController.phone.value.isEmpty
+                      ? '-'
+                      : _profileController.phone.value,
+                ),
               ),
             ),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.edit_outlined),
                 title: const Text('Edit Profile'),
-                onTap: _editProfile,
+                subtitle: isSaving ? const Text('Menyimpan...') : null,
+                onTap: isSaving ? null : _editProfile,
               ),
             ),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.location_on_outlined),
                 title: const Text('Alamat Saya'),
-                subtitle: Text(_profileController.address.value),
-                onTap: _editAddress,
+                subtitle: Text(
+                  _profileController.address.value.isEmpty
+                      ? '-'
+                      : _profileController.address.value,
+                ),
+                onTap: isSaving ? null : _editAddress,
               ),
             ),
             Card(
@@ -287,7 +391,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: ListTile(
                 leading: const Icon(Icons.logout, color: Colors.red),
                 title: const Text('Logout'),
-                onTap: _logout,
+                subtitle: _authController.isLoggingOut.value
+                    ? const Text('Memproses logout...')
+                    : null,
+                onTap: _authController.isLoggingOut.value ? null : _logout,
               ),
             ),
           ],

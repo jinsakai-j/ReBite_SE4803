@@ -12,6 +12,9 @@ class AuthApiException implements Exception {
 
   const AuthApiException(this.message, {this.statusCode, this.errors});
 
+  bool get isUnauthorized => statusCode == 401;
+  bool get isNetworkError => statusCode == null;
+
   @override
   String toString() => message;
 }
@@ -38,6 +41,11 @@ class AuthApiService {
     'Content-Type': 'application/json',
   };
 
+  Map<String, String> _authHeaders(String token) => {
+    ..._headers,
+    'Authorization': 'Bearer $token',
+  };
+
   Future<AuthApiResult> login({
     required String email,
     required String password,
@@ -59,6 +67,34 @@ class AuthApiService {
       'password_confirmation': passwordConfirmation,
       'role': role,
     });
+  }
+
+  Future<void> logout({required String token}) async {
+    http.Response response;
+    try {
+      response = await _client.post(
+        _uri('/logout'),
+        headers: _authHeaders(token),
+      );
+    } on SocketException {
+      throw const AuthApiException('Tidak dapat terhubung ke server.');
+    } on HttpException {
+      throw const AuthApiException('Terjadi kesalahan jaringan.');
+    } catch (_) {
+      throw const AuthApiException('Terjadi kesalahan jaringan.');
+    }
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return;
+    }
+
+    final payload = _decodePayload(response.body);
+    final message = _extractErrorMessage(payload, response.statusCode);
+    throw AuthApiException(
+      message,
+      statusCode: response.statusCode,
+      errors: _extractErrors(payload),
+    );
   }
 
   Future<AuthApiResult> _postAuth(
@@ -84,17 +120,7 @@ class AuthApiService {
       throw const AuthApiException('Terjadi kesalahan jaringan.');
     }
 
-    Map<String, dynamic> payload = {};
-    if (response.body.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map<String, dynamic>) {
-          payload = decoded;
-        }
-      } catch (_) {
-        throw const AuthApiException('Respons server tidak valid.');
-      }
-    }
+    final payload = _decodePayload(response.body);
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = payload['data'];
@@ -116,17 +142,38 @@ class AuthApiService {
     }
 
     final message = _extractErrorMessage(payload, response.statusCode);
-    final errors = payload['errors'] is Map<String, dynamic>
-        ? payload['errors'] as Map<String, dynamic>
-        : null;
     throw AuthApiException(
       message,
       statusCode: response.statusCode,
-      errors: errors,
+      errors: _extractErrors(payload),
     );
   }
 
-  String _extractErrorMessage(Map<String, dynamic> payload, int statusCode) {
+  static Map<String, dynamic> _decodePayload(String body) {
+    if (body.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+    } catch (_) {
+      return {};
+    }
+    return {};
+  }
+
+  static Map<String, dynamic>? _extractErrors(Map<String, dynamic> payload) {
+    final errors = payload['errors'];
+    if (errors is Map<String, dynamic>) {
+      return errors;
+    }
+    return null;
+  }
+
+  static String _extractErrorMessage(
+    Map<String, dynamic> payload,
+    int statusCode,
+  ) {
     final errors = payload['errors'];
     if (errors is Map<String, dynamic> && errors.isNotEmpty) {
       final first = errors.values.first;
