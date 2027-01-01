@@ -33,4 +33,9 @@ class Tenant extends Model
     {
         return $this->hasMany(Product::class);
     }
+
+    public function cashTransactions(): HasMany
+    {
+        return $this->hasMany(CashTransaction::class);
+    }
 }
